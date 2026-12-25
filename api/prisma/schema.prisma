@@ -1,0 +1,69 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [pg_trgm]
+}
+
+model LegalPlaybook {
+  lawCode            String              @id @map("law_code") @db.VarChar(50)
+  sectorName         String              @map("sector_name") @db.VarChar(100)
+  clauseTitle        String              @map("clause_title")
+  verifiedClauseText String              @map("verified_clause_text")
+  ackSlaHours        Int                 @default(48) @map("ack_sla_hours")
+  resolutionSlaDays  Int                 @default(30) @map("resolution_sla_days")
+  brands             BrandNodalOfficer[]
+
+  @@map("legal_playbooks")
+}
+
+model BrandNodalOfficer {
+  id             Int           @id @default(autoincrement())
+  brandName      String        @map("brand_name") @db.VarChar(120)
+  aliases        String[]
+  sectorCode     String        @map("sector_code") @db.VarChar(50)
+  officialDomain String        @map("official_domain") @db.VarChar(120)
+  grievanceEmail String        @map("grievance_email") @db.VarChar(200)
+  nodalEmail     String?       @map("nodal_email") @db.VarChar(200)
+  appellateEmail String?       @map("appellate_email") @db.VarChar(200)
+  isVerifiedDb   Boolean       @default(true) @map("is_verified_db")
+  playbook       LegalPlaybook @relation(fields: [sectorCode], references: [lawCode])
+
+  @@map("brand_nodal_officers")
+}
+
+model Case {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicSlug       String        @unique @map("public_slug") @db.VarChar(20)
+  guestSessionId   String        @map("guest_session_id") @db.Uuid
+  userId           String?       @map("user_id") @db.VarChar(120)
+  audioSha256      String?       @map("audio_sha256") @db.VarChar(64)
+  detectedLanguage String        @default("hi-IN") @map("detected_language") @db.VarChar(15)
+  primaryBrand     String?       @map("primary_brand") @db.VarChar(120)
+  bookingPlatform  String?       @map("booking_platform") @db.VarChar(120)
+  lawCode          String?       @map("law_code") @db.VarChar(50)
+  escalationStage  String?       @map("escalation_stage") @db.VarChar(40)
+  extractedJson    Json?         @map("extracted_json")
+  draftSubject     String?       @map("draft_subject")
+  draftBody        String?       @map("draft_body")
+  nchPacketJson    Json?         @map("nch_packet_json")
+  status           String        @default("DRAFTED") @db.VarChar(30)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+  slaReminders     SlaReminder[]
+
+  @@map("cases")
+}
+
+model SlaReminder {
+  id        Int      @id @default(autoincrement())
+  caseId    String   @map("case_id") @db.Uuid
+  triggerAt DateTime @map("trigger_at") @db.Timestamptz()
+  stage     String   @db.VarChar(30)
+  isSent    Boolean  @default(false) @map("is_sent")
+  case      Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@map("sla_reminders")
+}

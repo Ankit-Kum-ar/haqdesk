@@ -1,0 +1,32 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+build/
+.next/
+out/
+coverage/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# AI IDE & auto-generated skill directories
+.agents/
+.claude/
+.cursor/
+.devin/
+skills-lock.json
+api/.agents/
+api/.claude/
+api/.cursor/
+api/.devin/
+
+# Prisma generated client
+api/src/generated/
