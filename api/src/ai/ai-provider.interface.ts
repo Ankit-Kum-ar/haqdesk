@@ -16,11 +16,17 @@ export interface ExtractedFacts {
   detected_language: string;
 }
 
+export type EscalationStage =
+  | 'PREMATURE_WAIT'
+  | 'LEVEL_1_GRIEVANCE'
+  | 'LEVEL_2_APPELLATE_NCH';
+
 export interface PrismDecision {
   is_valid_grievance: boolean;
   valid_probability: number;
   law_code: LawCode;
   law_confidence: number;
+  escalation_stage: EscalationStage;
 }
 
 export interface IAiProvider {

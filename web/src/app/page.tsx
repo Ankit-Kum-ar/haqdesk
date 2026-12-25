@@ -19,6 +19,7 @@ export default function HomePage() {
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+  const autoStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function analyzeText(text: string, brandOverride?: string) {
     setIsLoading(true);
@@ -87,15 +88,29 @@ export default function HomePage() {
       };
 
       recorder.onstop = () => {
+        if (autoStopTimerRef.current) {
+          clearTimeout(autoStopTimerRef.current);
+          autoStopTimerRef.current = null;
+        }
         stream.getTracks().forEach((t) => t.stop());
         const finalMime = recorder.mimeType || 'audio/webm';
         const blob = new Blob(chunksRef.current, { type: finalMime });
+        if (blob.size > 5 * 1024 * 1024) {
+          setError('Audio exceeds 5MB limit. Please keep your recording under 30 seconds.');
+          return;
+        }
         analyzeAudio(blob, finalMime);
       };
 
       mediaRecorderRef.current = recorder;
       recorder.start();
       setIsRecording(true);
+      autoStopTimerRef.current = setTimeout(() => {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop();
+          setIsRecording(false);
+        }
+      }, 30_000);
     } catch {
       setError('Microphone permission denied. Switch to "Type Instead" or try the sample.');
     }

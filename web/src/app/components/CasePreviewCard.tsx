@@ -5,9 +5,11 @@ import { CheckCircle2, AlertTriangle, XCircle, Mail, Scale, ShieldCheck } from '
 
 export interface CaseAnalysisResult {
   gate: 'GREEN' | 'YELLOW' | 'RED';
+  cached?: boolean;
   public_slug?: string;
   law_code?: string;
   law_confidence?: number;
+  escalation_stage?: 'PREMATURE_WAIT' | 'LEVEL_1_GRIEVANCE' | 'LEVEL_2_APPELLATE_NCH';
   message?: string;
   redirect_url?: string;
   suggested_brands?: string[];
@@ -114,12 +116,24 @@ export function CasePreviewCard({ result, onSelectBrand }: CasePreviewCardProps)
           </div>
         </div>
 
-        {result.nodal_officer?.is_verified_db && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 px-3 py-1 text-xs font-medium text-emerald-300">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Verified Official DB
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {result.cached && (
+            <span className="rounded-full bg-sky-500/15 border border-sky-500/40 px-2.5 py-1 text-xs font-medium text-sky-300">
+              Cached (₹0)
+            </span>
+          )}
+          {result.escalation_stage && (
+            <span className="rounded-full bg-violet-500/15 border border-violet-500/40 px-2.5 py-1 text-xs font-medium text-violet-300">
+              {result.escalation_stage.replace(/_/g, ' ')}
+            </span>
+          )}
+          {result.nodal_officer?.is_verified_db && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 px-3 py-1 text-xs font-medium text-emerald-300">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Verified Official DB
+            </span>
+          )}
+        </div>
       </div>
 
       {result.legal_playbook && (

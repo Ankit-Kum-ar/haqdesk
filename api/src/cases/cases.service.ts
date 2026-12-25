@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
+import { BrandNodalOfficer } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { scrubPii } from './pii-scrubber';
 import { AI_PROVIDER_TOKEN } from '../ai/ai-provider.interface';
 import type {
   ExtractedFacts,
@@ -29,6 +31,48 @@ export class CasesService {
 
     if (input.fileBuffer) {
       audioSha256 = createHash('sha256').update(input.fileBuffer).digest('hex');
+
+      // 5-minute SHA-256 idempotency cache (prevents double-click credit burn)
+      const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
+      const cachedCase = await this.prisma.case.findFirst({
+        where: {
+          audioSha256,
+          createdAt: { gte: fiveMinsAgo },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      if (cachedCase && cachedCase.lawCode) {
+        const [playbook, matchedBrand] = await Promise.all([
+          this.prisma.legalPlaybook.findUnique({ where: { lawCode: cachedCase.lawCode } }),
+          cachedCase.primaryBrand
+            ? this.prisma.brandNodalOfficer.findFirst({
+                where: { brandName: { equals: cachedCase.primaryBrand, mode: 'insensitive' } },
+              })
+            : Promise.resolve(null),
+        ]);
+
+        return {
+          gate: 'GREEN',
+          cached: true,
+          public_slug: cachedCase.publicSlug,
+          law_code: cachedCase.lawCode,
+          escalation_stage: cachedCase.escalationStage ?? 'LEVEL_1_GRIEVANCE',
+          extracted: cachedCase.extractedJson,
+          legal_playbook: playbook,
+          nodal_officer: matchedBrand
+            ? {
+                brand_name: matchedBrand.brandName,
+                official_domain: matchedBrand.officialDomain,
+                grievance_email: matchedBrand.grievanceEmail,
+                nodal_email: matchedBrand.nodalEmail,
+                appellate_email: matchedBrand.appellateEmail,
+                is_verified_db: matchedBrand.isVerifiedDb,
+              }
+            : null,
+        };
+      }
+
       facts = await this.aiProvider.extractFactsFromAudio(
         input.fileBuffer,
         input.mimeType || 'audio/webm',
@@ -41,6 +85,12 @@ export class CasesService {
         reason: 'EMPTY_INPUT',
         message: 'Please record a short voice rant or type your complaint.',
       };
+    }
+
+    // Scrub accidental PII (card, Aadhaar, OTP) before Prism or DB save
+    facts.raw_text = scrubPii(facts.raw_text);
+    if (facts.issue) {
+      facts.issue = scrubPii(facts.issue);
     }
 
     if (input.brandOverride?.trim()) {
@@ -84,7 +134,7 @@ export class CasesService {
     });
 
     const normalizedBrand = facts.primary_brand.toLowerCase();
-    const matchedBrand = await this.prisma.brandNodalOfficer.findFirst({
+    let matchedBrand: BrandNodalOfficer | null = await this.prisma.brandNodalOfficer.findFirst({
       where: {
         OR: [
           { brandName: { equals: facts.primary_brand, mode: 'insensitive' } },
@@ -92,6 +142,21 @@ export class CasesService {
         ],
       },
     });
+
+    // pg_trgm fuzzy fallback if exact/alias lookup misses
+    if (!matchedBrand) {
+      const fuzzyMatches = await this.prisma.$queryRaw<BrandNodalOfficer[]>`
+        SELECT id, brand_name AS "brandName", aliases, sector_code AS "sectorCode",
+               official_domain AS "officialDomain", grievance_email AS "grievanceEmail",
+               nodal_email AS "nodalEmail", appellate_email AS "appellateEmail",
+               is_verified_db AS "isVerifiedDb"
+        FROM brand_nodal_officers
+        WHERE similarity(brand_name, ${facts.primary_brand}) > 0.3
+        ORDER BY similarity(brand_name, ${facts.primary_brand}) DESC
+        LIMIT 1
+      `.catch(() => [] as BrandNodalOfficer[]);
+      matchedBrand = fuzzyMatches[0] ?? null;
+    }
 
     const publicSlug = `hq-${randomUUID().slice(0, 6)}`;
     const guestSessionId = input.guestSessionId || randomUUID();
@@ -105,7 +170,7 @@ export class CasesService {
         primaryBrand: matchedBrand?.brandName ?? facts.primary_brand,
         bookingPlatform: facts.booking_platform,
         lawCode: decision.law_code,
-        escalationStage: 'LEVEL_1_GRIEVANCE',
+        escalationStage: decision.escalation_stage,
         extractedJson: facts as unknown as object,
         status: 'DRAFTED',
       },
@@ -113,9 +178,11 @@ export class CasesService {
 
     return {
       gate: 'GREEN',
+      cached: false,
       public_slug: savedCase.publicSlug,
       law_code: decision.law_code,
       law_confidence: decision.law_confidence,
+      escalation_stage: decision.escalation_stage,
       extracted: facts,
       legal_playbook: playbook,
       nodal_officer: matchedBrand

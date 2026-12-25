@@ -25,6 +25,7 @@ export class FallbackProvider implements IAiProvider {
       valid_probability: 1,
       law_code: 'ECOMMERCE_RULES_2020',
       law_confidence: 1,
+      escalation_stage: 'LEVEL_1_GRIEVANCE',
     };
   }
 }
