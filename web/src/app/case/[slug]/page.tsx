@@ -1,0 +1,85 @@
+"use client";
+
+import React, { Suspense, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { CaseFlowTimeline } from "@/components/case/case-flow-timeline";
+import { HaqdeskHeader } from "@/components/layout/haqdesk-header";
+import { SectorsFooter } from "@/components/layout/sectors-footer";
+import type { CaseAnalysisResult } from "@/types/case";
+
+const emptySubscribe = () => () => {};
+
+function CaseFlowContent() {
+  const params = useParams<{ slug: string }>();
+  const slug = params?.slug;
+
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  let caseData: CaseAnalysisResult | null = null;
+  if (mounted && slug) {
+    try {
+      const raw = sessionStorage.getItem(`haqdesk_case_${slug}`);
+      if (raw) {
+        caseData = JSON.parse(raw) as CaseAnalysisResult;
+      }
+    } catch {
+      caseData = null;
+    }
+  }
+
+  if (!mounted) {
+    return (
+      <div className="rounded-2xl border border-border bg-card p-8 text-center font-mono text-xs text-muted-foreground">
+        Loading your case...
+      </div>
+    );
+  }
+
+  if (caseData) {
+    return <CaseFlowTimeline data={caseData} />;
+  }
+
+  return (
+    <div className="rounded-2xl border border-border bg-card p-8 text-center space-y-4">
+      <h1 className="text-lg font-bold text-foreground">
+        Case session not found
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        Please start a new complaint from the home studio.
+      </p>
+      <Link
+        href="/"
+        className="inline-block rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:opacity-90"
+      >
+        Go to Studio
+      </Link>
+    </div>
+  );
+}
+
+export default function CaseFlowPage() {
+  return (
+    <div className="min-h-screen w-full bg-background text-foreground transition-colors duration-300">
+      <HaqdeskHeader />
+
+      <main className="mx-auto max-w-6xl px-6 py-10">
+        <Suspense
+          fallback={
+            <div className="rounded-2xl border border-border bg-card p-8 text-center font-mono text-xs text-muted-foreground">
+              Loading your case...
+            </div>
+          }
+        >
+          <CaseFlowContent />
+        </Suspense>
+      </main>
+
+      <SectorsFooter />
+    </div>
+  );
+}

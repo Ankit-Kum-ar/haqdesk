@@ -1,242 +1,152 @@
-'use client';
+"use client";
 
-import React, { useRef, useState } from 'react';
-import { Mic, Square, Sparkles, Keyboard, Loader2, Shield } from 'lucide-react';
-import { CaseAnalysisResult, CasePreviewCard } from './components/CasePreviewCard';
+import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import { CasePreviewCard } from "@/components/case/case-preview-card";
+import { VoiceRantInput } from "@/components/case/voice-rant-input";
+import { HaqdeskHeader } from "@/components/layout/haqdesk-header";
+import { SectorsFooter } from "@/components/layout/sectors-footer";
+import { LawsGrid } from "@/components/sections/laws-grid";
+import { PipelineBento } from "@/components/sections/pipeline-bento";
+import { analyzeComplaintAudio, analyzeComplaintText } from "@/lib/api";
+import type { CaseAnalysisResult } from "@/types/case";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-const SAMPLE_INDIGO_TEXT =
-  'Bhai meri IndiGo flight cancel ho gayi 8400 rupay ki, woh cash refund ki jagah voucher force kar rahe hain';
+const METRICS = [
+  { value: "₹7.14 Cr", label: "NCH refunds (2 mos)" },
+  { value: "44ms", label: "Prism law gate" },
+  { value: "48h", label: "Mandatory ack SLA" },
+];
 
 export default function HomePage() {
-  const [mode, setMode] = useState<'voice' | 'text'>('voice');
-  const [textInput, setTextInput] = useState('');
-  const [isRecording, setIsRecording] = useState(false);
+  const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CaseAnalysisResult | null>(null);
-  const [lastText, setLastText] = useState<string>('');
+  const [lastText, setLastText] = useState<string>("");
 
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<BlobPart[]>([]);
-  const autoStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  async function analyzeText(text: string, brandOverride?: string) {
+  async function handleAnalyzeText(text: string, brandOverride?: string) {
     setIsLoading(true);
     setError(null);
     setLastText(text);
     try {
-      const res = await fetch(`${API_BASE}/api/cases/analyze`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text,
-          ...(brandOverride ? { brand_override: brandOverride } : {}),
-        }),
-      });
-      if (!res.ok) {
-        throw new Error(`API error (${res.status})`);
+      const data = await analyzeComplaintText(text, brandOverride);
+      if (data.gate === "GREEN" && data.public_slug) {
+        sessionStorage.setItem(
+          `haqdesk_case_${data.public_slug}`,
+          JSON.stringify(data)
+        );
+        router.push(`/case/${data.public_slug}`);
+        return;
       }
-      const data: CaseAnalysisResult = await res.json();
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to analyze complaint');
+      setError(
+        err instanceof Error ? err.message : "Failed to analyze complaint"
+      );
     } finally {
       setIsLoading(false);
     }
   }
 
-  async function analyzeAudio(blob: Blob, mimeType: string) {
+  async function handleAnalyzeAudio(blob: Blob, mimeType: string) {
     setIsLoading(true);
     setError(null);
     try {
-      const formData = new FormData();
-      formData.append('audio', blob, 'rant.webm');
-      const res = await fetch(`${API_BASE}/api/cases/analyze`, {
-        method: 'POST',
-        body: formData,
-      });
-      if (!res.ok) {
-        throw new Error(`API error (${res.status})`);
+      const data = await analyzeComplaintAudio(blob, mimeType);
+      if (data.gate === "GREEN" && data.public_slug) {
+        sessionStorage.setItem(
+          `haqdesk_case_${data.public_slug}`,
+          JSON.stringify(data)
+        );
+        router.push(`/case/${data.public_slug}`);
+        return;
       }
-      const data: CaseAnalysisResult = await res.json();
       if (data.extracted?.raw_text) {
         setLastText(data.extracted.raw_text);
       }
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Failed to process audio (${mimeType})`);
+      setError(
+        err instanceof Error
+          ? err.message
+          : `Failed to process audio (${mimeType})`
+      );
     } finally {
       setIsLoading(false);
     }
   }
 
-  async function startRecording() {
-    setError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm')
-        ? 'audio/webm'
-        : MediaRecorder.isTypeSupported('audio/mp4')
-          ? 'audio/mp4'
-          : '';
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      chunksRef.current = [];
-
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
-      };
-
-      recorder.onstop = () => {
-        if (autoStopTimerRef.current) {
-          clearTimeout(autoStopTimerRef.current);
-          autoStopTimerRef.current = null;
-        }
-        stream.getTracks().forEach((t) => t.stop());
-        const finalMime = recorder.mimeType || 'audio/webm';
-        const blob = new Blob(chunksRef.current, { type: finalMime });
-        if (blob.size > 5 * 1024 * 1024) {
-          setError('Audio exceeds 5MB limit. Please keep your recording under 30 seconds.');
-          return;
-        }
-        analyzeAudio(blob, finalMime);
-      };
-
-      mediaRecorderRef.current = recorder;
-      recorder.start();
-      setIsRecording(true);
-      autoStopTimerRef.current = setTimeout(() => {
-        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-          mediaRecorderRef.current.stop();
-          setIsRecording(false);
-        }
-      }, 30_000);
-    } catch {
-      setError('Microphone permission denied. Switch to "Type Instead" or try the sample.');
-    }
-  }
-
-  function stopRecording() {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-    }
-  }
-
   return (
-    <main className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center px-4 py-12">
-      <div className="w-full max-w-2xl space-y-8">
-        <header className="text-center space-y-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-300">
-            <Shield className="h-3.5 w-3.5" />
-            Zero Bank Logins • Zero Sensitive Uploads
-          </div>
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white">
-            HaqDesk
-          </h1>
-          <p className="text-zinc-400 text-base sm:text-lg max-w-xl mx-auto">
-            Turn a 30s Hinglish rant into a legally cited Nodal Officer escalation.
-          </p>
-        </header>
+    <div className="min-h-screen w-full bg-background text-foreground transition-colors duration-300">
+      <HaqdeskHeader />
 
-        <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 space-y-5 shadow-2xl">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              {mode === 'voice' ? '30s Voice Rant (Sarvam Dictate)' : 'Type Your Complaint'}
-            </span>
-            <button
-              type="button"
-              onClick={() => setMode(mode === 'voice' ? 'text' : 'voice')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-400 hover:text-sky-300 cursor-pointer"
-            >
-              <Keyboard className="h-3.5 w-3.5" />
-              {mode === 'voice' ? 'Type Instead' : 'Use Mic Instead'}
-            </button>
-          </div>
-
-          {mode === 'voice' ? (
-            <div className="flex flex-col items-center justify-center py-6 space-y-4">
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={isRecording ? stopRecording : startRecording}
-                className={`h-24 w-24 rounded-full flex items-center justify-center transition shadow-lg cursor-pointer ${
-                  isRecording
-                    ? 'bg-red-500 hover:bg-red-600 animate-pulse'
-                    : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
-                } disabled:opacity-50`}
-              >
-                {isLoading ? (
-                  <Loader2 className="h-9 w-9 animate-spin" />
-                ) : isRecording ? (
-                  <Square className="h-8 w-8 fill-current" />
-                ) : (
-                  <Mic className="h-9 w-9" />
-                )}
-              </button>
-              <p className="text-sm text-zinc-400">
-                {isLoading
-                  ? 'Analyzing via Sarvam Dictate + Prism...'
-                  : isRecording
-                    ? 'Recording... tap to stop & analyze'
-                    : 'Tap to speak in Hindi, Hinglish, or English'}
+      <main>
+        <section
+          id="studio"
+          className="relative overflow-hidden border-b border-border/60"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-32 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-zinc-400/10 blur-3xl dark:bg-white/[0.06]"
+          />
+          <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 lg:grid-cols-12 lg:py-24">
+            <div className="space-y-6 lg:col-span-6">
+              <h1 className="chromatic-heading text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:leading-[1.1]">
+                Recover stuck refunds without the life-admin.
+              </h1>
+              <p className="max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg">
+                Turn a 30-second Hinglish or regional voice rant into a legally
+                cited Nodal Officer escalation. Zero bank logins.
               </p>
+
+              <div className="grid grid-cols-3 gap-4 border-t border-border/60 pt-6">
+                {METRICS.map((m) => (
+                  <div key={m.label}>
+                    <p className="font-mono text-lg font-bold text-foreground sm:text-xl">
+                      {m.value}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{m.label}</p>
+                  </div>
+                ))}
+              </div>
             </div>
-          ) : (
-            <div className="space-y-3">
-              <textarea
-                rows={4}
-                value={textInput}
-                onChange={(e) => setTextInput(e.target.value)}
-                placeholder="e.g. Bhai meri IndiGo flight cancel ho gayi 8400 rupay ki..."
-                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3.5 text-sm text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+
+            <div className="lg:col-span-6">
+              <VoiceRantInput
+                isLoading={isLoading}
+                onSubmitText={(text) => handleAnalyzeText(text)}
+                onSubmitAudio={handleAnalyzeAudio}
+                onError={setError}
               />
-              <button
-                type="button"
-                disabled={isLoading || !textInput.trim()}
-                onClick={() => analyzeText(textInput)}
-                className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 py-2.5 text-sm font-semibold text-zinc-950 transition cursor-pointer"
-              >
-                {isLoading ? 'Analyzing...' : 'Analyze Complaint'}
-              </button>
+            </div>
+          </div>
+
+          {(error || result) && (
+            <div className="mx-auto max-w-6xl px-6 pb-14 space-y-4">
+              {error && (
+                <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 font-mono text-xs text-destructive">
+                  {error}
+                </div>
+              )}
+              {result && (
+                <CasePreviewCard
+                  result={result}
+                  onSelectBrand={(brand) => {
+                    if (lastText) {
+                      handleAnalyzeText(lastText, brand);
+                    }
+                  }}
+                />
+              )}
             </div>
           )}
-
-          <div className="border-t border-zinc-800 pt-4 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-zinc-500">No mic handy? Try a live sample:</span>
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => {
-                setMode('text');
-                setTextInput(SAMPLE_INDIGO_TEXT);
-                analyzeText(SAMPLE_INDIGO_TEXT);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800/80 hover:bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-              Try IndiGo ₹8,400 Forced Voucher
-            </button>
-          </div>
         </section>
 
-        {error && (
-          <div className="rounded-xl border border-red-500/40 bg-red-950/30 p-4 text-sm text-red-200">
-            {error}
-          </div>
-        )}
+        <PipelineBento />
+        <LawsGrid />
+      </main>
 
-        {result && (
-          <CasePreviewCard
-            result={result}
-            onSelectBrand={(brand) => {
-              if (lastText) {
-                analyzeText(lastText, brand);
-              }
-            }}
-          />
-        )}
-      </div>
-    </main>
+      <SectorsFooter />
+    </div>
   );
 }
