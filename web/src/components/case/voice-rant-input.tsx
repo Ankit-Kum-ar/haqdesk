@@ -74,8 +74,8 @@ export function VoiceRantInput({
   }
 
   return (
-    <section className="rounded-2xl border border-border bg-card/90 p-6 space-y-5 shadow-xl shadow-black/5 backdrop-blur-sm transition-all duration-300 dark:shadow-emerald-950/20">
-      <div className="flex items-center justify-between gap-2">
+    <section className="rounded-2xl border border-border bg-card/90 p-4 sm:p-6 space-y-5 shadow-xl shadow-black/5 backdrop-blur-sm transition-all duration-300 dark:shadow-emerald-950/20">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
           {mode === "voice"
             ? "30s Voice Rant • Sarvam Dictate"

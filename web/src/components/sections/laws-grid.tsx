@@ -4,7 +4,7 @@ export function LawsGrid() {
   return (
     <section
       id="laws"
-      className="mx-auto max-w-6xl border-t border-border/60 px-6 py-20"
+      className="mx-auto max-w-6xl border-t border-border/60 px-4 py-12 sm:px-6 sm:py-20"
     >
       <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-xl space-y-2">

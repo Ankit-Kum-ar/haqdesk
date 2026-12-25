@@ -149,13 +149,13 @@ export function CaseFlowTimeline({ data }: CaseFlowTimelineProps) {
               {contacts.map((c) => (
                 <div
                   key={c.role}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/70 px-3.5 py-3"
+                  className="flex flex-col items-start justify-between gap-2.5 rounded-xl border border-border bg-background/70 px-3.5 py-3 sm:flex-row sm:items-center sm:gap-3"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 w-full sm:w-auto">
                     <p className="text-[11px] text-muted-foreground">
                       {c.role}
                     </p>
-                    <p className="truncate font-mono text-xs font-medium text-foreground">
+                    <p className="break-all font-mono text-xs font-medium text-foreground sm:truncate">
                       {c.email}
                     </p>
                   </div>

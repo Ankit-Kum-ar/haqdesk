@@ -31,7 +31,7 @@ const STEPS = [
 
 export function PipelineBento() {
   return (
-    <section id="how-it-works" className="mx-auto max-w-6xl px-6 py-20">
+    <section id="how-it-works" className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-20">
       <div className="mb-10 max-w-xl space-y-2">
         <p className="font-mono text-xs font-medium tracking-wider text-muted-foreground uppercase">
           Workflow

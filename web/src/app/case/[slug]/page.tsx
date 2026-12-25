@@ -67,7 +67,7 @@ export default function CaseFlowPage() {
     <div className="min-h-screen w-full bg-background text-foreground transition-colors duration-300">
       <HaqdeskHeader />
 
-      <main className="mx-auto max-w-6xl px-6 py-10">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
         <Suspense
           fallback={
             <div className="rounded-2xl border border-border bg-card p-8 text-center font-mono text-xs text-muted-foreground">

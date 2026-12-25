@@ -89,23 +89,23 @@ export default function HomePage() {
             aria-hidden="true"
             className="pointer-events-none absolute -top-32 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-zinc-400/10 blur-3xl dark:bg-white/[0.06]"
           />
-          <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 lg:grid-cols-12 lg:py-24">
-            <div className="space-y-6 lg:col-span-6">
-              <h1 className="chromatic-heading text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:leading-[1.1]">
+          <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-10 sm:px-6 sm:py-16 lg:grid-cols-12 lg:gap-12 lg:py-24">
+            <div className="space-y-5 sm:space-y-6 lg:col-span-6">
+              <h1 className="chromatic-heading text-3xl font-bold tracking-tight text-foreground sm:text-5xl lg:leading-[1.1]">
                 Recover stuck refunds without the life-admin.
               </h1>
-              <p className="max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg">
+              <p className="max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-lg">
                 Turn a 30-second Hinglish or regional voice rant into a legally
                 cited Nodal Officer escalation. Zero bank logins.
               </p>
 
-              <div className="grid grid-cols-3 gap-4 border-t border-border/60 pt-6">
+              <div className="grid grid-cols-3 gap-2 sm:gap-4 border-t border-border/60 pt-5 sm:pt-6">
                 {METRICS.map((m) => (
                   <div key={m.label}>
-                    <p className="font-mono text-lg font-bold text-foreground sm:text-xl">
+                    <p className="font-mono text-base font-bold text-foreground sm:text-xl">
                       {m.value}
                     </p>
-                    <p className="text-xs text-muted-foreground">{m.label}</p>
+                    <p className="text-[11px] sm:text-xs text-muted-foreground">{m.label}</p>
                   </div>
                 ))}
               </div>
