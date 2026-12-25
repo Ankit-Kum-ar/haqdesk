@@ -30,3 +30,6 @@ api/.devin/
 
 # Prisma generated client
 api/src/generated/
+
+# Personal planning docs (keep local, do not push)
+haqdesk_day_1_technical_execution_plan.md
