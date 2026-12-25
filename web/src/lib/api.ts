@@ -1,12 +1,10 @@
 import type { CaseAnalysisResult } from "@/types/case";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
-
 export async function analyzeComplaintText(
   text: string,
   brandOverride?: string
 ): Promise<CaseAnalysisResult> {
-  const res = await fetch(`${API_BASE}/api/cases/analyze`, {
+  const res = await fetch("/api/cases/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -30,7 +28,7 @@ export async function analyzeComplaintAudio(
   const formData = new FormData();
   formData.append("audio", blob, `rant.${ext}`);
 
-  const res = await fetch(`${API_BASE}/api/cases/analyze`, {
+  const res = await fetch("/api/cases/analyze", {
     method: "POST",
     body: formData,
   });
