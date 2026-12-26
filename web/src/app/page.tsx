@@ -61,10 +61,12 @@ export default function HomePage() {
         router.push(`/case/${data.public_slug}`);
         return;
       }
-      if (data.extracted?.raw_text) {
-        setLastText(data.extracted.raw_text);
-      }
-      setResult(data);
+      const resolvedText = data.extracted?.raw_text || lastText || "";
+      sessionStorage.setItem(
+        "haqdesk_pending_gate",
+        JSON.stringify({ result: data, lastText: resolvedText })
+      );
+      router.push("/quick-fix");
     } catch (err) {
       setError(
         err instanceof Error
@@ -89,56 +91,70 @@ export default function HomePage() {
             aria-hidden="true"
             className="pointer-events-none absolute -top-32 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-zinc-400/10 blur-3xl dark:bg-white/[0.06]"
           />
-          <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-10 sm:px-6 sm:py-16 lg:grid-cols-12 lg:gap-12 lg:py-24">
-            <div className="space-y-5 sm:space-y-6 lg:col-span-6">
-              <h1 className="chromatic-heading text-3xl font-bold tracking-tight text-foreground sm:text-5xl lg:leading-[1.1]">
-                Recover stuck refunds without the life-admin.
-              </h1>
-              <p className="max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-lg">
-                Turn a 30-second Hinglish or regional voice rant into a legally
-                cited Nodal Officer escalation. Zero bank logins.
-              </p>
 
-              <div className="grid grid-cols-3 gap-2 sm:gap-4 border-t border-border/60 pt-5 sm:pt-6">
-                {METRICS.map((m) => (
-                  <div key={m.label}>
-                    <p className="font-mono text-base font-bold text-foreground sm:text-xl">
-                      {m.value}
-                    </p>
-                    <p className="text-[11px] sm:text-xs text-muted-foreground">{m.label}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="lg:col-span-6">
-              <VoiceRantInput
-                isLoading={isLoading}
-                onSubmitText={(text) => handleAnalyzeText(text)}
-                onSubmitAudio={handleAnalyzeAudio}
-                onError={setError}
+          {result && (result.gate === "YELLOW" || result.gate === "RED") ? (
+            <div className="relative mx-auto max-w-2xl px-4 py-14 sm:px-6 sm:py-20 space-y-6">
+              <button
+                type="button"
+                onClick={() => {
+                  setResult(null);
+                  setError(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground cursor-pointer"
+              >
+                ← Try Another Complaint
+              </button>
+              <CasePreviewCard
+                result={result}
+                onSelectBrand={(brand: string) => {
+                  if (lastText) {
+                    handleAnalyzeText(lastText, brand);
+                  }
+                }}
               />
             </div>
-          </div>
+          ) : (
+            <>
+              <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-10 sm:px-6 sm:py-16 lg:grid-cols-12 lg:gap-12 lg:py-24">
+                <div className="space-y-5 sm:space-y-6 lg:col-span-6">
+                  <h1 className="chromatic-heading text-3xl font-bold tracking-tight text-foreground sm:text-5xl lg:leading-[1.1]">
+                    Recover stuck refunds without the life-admin.
+                  </h1>
+                  <p className="max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-lg">
+                    Turn a 30-second Hinglish or regional voice rant into a legally
+                    cited Nodal Officer escalation. Zero bank logins.
+                  </p>
 
-          {(error || result) && (
-            <div className="mx-auto max-w-6xl px-6 pb-14 space-y-4">
+                  <div className="grid grid-cols-3 gap-2 sm:gap-4 border-t border-border/60 pt-5 sm:pt-6">
+                    {METRICS.map((m) => (
+                      <div key={m.label}>
+                        <p className="font-mono text-base font-bold text-foreground sm:text-xl">
+                          {m.value}
+                        </p>
+                        <p className="text-[11px] sm:text-xs text-muted-foreground">{m.label}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-6">
+                  <VoiceRantInput
+                    isLoading={isLoading}
+                    onSubmitText={(text) => handleAnalyzeText(text)}
+                    onSubmitAudio={handleAnalyzeAudio}
+                    onError={setError}
+                  />
+                </div>
+              </div>
+
               {error && (
-                <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 font-mono text-xs text-destructive">
-                  {error}
+                <div className="mx-auto max-w-6xl px-6 pb-14">
+                  <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 font-mono text-xs text-destructive">
+                    {error}
+                  </div>
                 </div>
               )}
-              {result && (
-                <CasePreviewCard
-                  result={result}
-                  onSelectBrand={(brand) => {
-                    if (lastText) {
-                      handleAnalyzeText(lastText, brand);
-                    }
-                  }}
-                />
-              )}
-            </div>
+            </>
           )}
         </section>
 

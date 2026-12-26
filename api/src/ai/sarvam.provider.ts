@@ -7,8 +7,12 @@ import {
   ExtractedFacts,
   IAiProvider,
   LawCode,
+  LegalDraftInput,
+  LegalDraftResult,
   PrismDecision,
+  UnlistedBrandResult,
 } from './ai-provider.interface';
+import { getLanguageConfig, getLocalizedFallbackSummary } from '../common/language-config.map';
 
 const ExtractedFactsSchema = z.object({
   primary_brand: z.string().nullable().default(null),
@@ -17,6 +21,20 @@ const ExtractedFactsSchema = z.object({
   issue: z.string().nullable().default(null),
   order_id: z.string().nullable().default(null),
   detected_language: z.string().default('hi-IN'),
+});
+
+const LegalDraftSchema = z.object({
+  draft_subject: z.string().min(1),
+  draft_body: z.string().min(1),
+  nch_packet_json: z.object({
+    company: z.string(),
+    sector: z.string(),
+    amount_inr: z.number().nullable(),
+    order_id: z.string().nullable(),
+    grievance_summary: z.string(),
+    law_cited: z.string(),
+  }),
+  spoken_summary: z.string().min(1),
 });
 
 const INDIAN_VOCABULARY = [
@@ -29,6 +47,13 @@ const INDIAN_VOCABULARY = [
   { word: 'Swiggy', sounds_like: ['swiggy'], description: 'Food and grocery delivery' },
   { word: 'Flipkart', sounds_like: ['flipkart'], description: 'E-commerce platform' },
   { word: 'HDFC', sounds_like: ['h d f c'], description: 'Indian bank' },
+  { word: 'LG', sounds_like: ['l g', 'el jee'], description: 'Electronics brand' },
+  { word: 'Samsung', sounds_like: ['samsung'], description: 'Electronics brand' },
+  { word: 'Airtel', sounds_like: ['airtel'], description: 'Telecom operator' },
+  { word: 'Jio', sounds_like: ['jio'], description: 'Telecom operator' },
+  { word: 'SBI', sounds_like: ['s b i'], description: 'Indian bank' },
+  { word: 'Paytm', sounds_like: ['paytm'], description: 'Payments app' },
+  { word: 'PhonePe', sounds_like: ['phone pe'], description: 'Payments app' },
 ];
 
 @Injectable()
@@ -53,7 +78,7 @@ export class SarvamProvider implements IAiProvider {
         mode: 'transcribe',
         vocabulary: INDIAN_VOCABULARY,
         output_rules:
-          'Return ONLY a valid JSON object with keys: primary_brand (string|null), booking_platform (string|null), amount_inr (number|null), issue (string|null), order_id (string|null), detected_language (BCP-47 string like hi-IN, en-IN). Set missing fields strictly to null.',
+          'Return ONLY a valid JSON object with keys: primary_brand (string|null), booking_platform (string|null), amount_inr (number|null), issue (string|null), order_id (string|null), detected_language (BCP-47 string like hi-IN, ta-IN, en-IN). IMPORTANT: Translate "issue" into clear English. Transliterate "primary_brand" to its standard English brand name (e.g. LG, IndiGo, Amazon). Format "order_id" as uppercase alphanumeric ASCII with no spaces (e.g. LG90421). Set missing fields strictly to null.',
       });
     } catch (err) {
       this.handleSarvamError(err);
@@ -178,6 +203,120 @@ export class SarvamProvider implements IAiProvider {
       law_confidence: lawConf,
       escalation_stage: stage,
     };
+  }
+
+  async generateLegalDraft(input: LegalDraftInput): Promise<LegalDraftResult> {
+    const langConfig = getLanguageConfig(input.facts.detected_language);
+    const orderPlaceholder = input.facts.order_id || '[ENTER ORDER ID]';
+    const amountStr = input.facts.amount_inr ? `INR ${input.facts.amount_inr}` : '[ENTER AMOUNT]';
+
+    const prompt = [
+      `You are an Indian consumer rights legal assistant. Return ONLY valid JSON (no markdown) with keys: draft_subject, draft_body, nch_packet_json, spoken_summary.`,
+      `Rules:`,
+      `1. draft_body MUST be formal English, <= 950 characters (strictly under 1000 chars for mailto: compatibility).`,
+      `2. Use clean placeholders like ${orderPlaceholder} and ${amountStr} if missing.`,
+      `3. Cite this exact law: ${input.clauseTitle} — ${input.verifiedClauseText}`,
+      `4. spoken_summary MUST be 2-3 natural, conversational sentences in ${langConfig.displayName} (${langConfig.code}) explaining to the user in their own language: (a) which law protects them (${input.clauseTitle}), (b) that their formal English email to ${input.brandName}'s Nodal Officer is ready with a 48-hour reply SLA, and (c) to tap "Open in Gmail Web" below to send it right away.`,
+      `5. nch_packet_json must have: company, sector, amount_inr (number|null), order_id (string|null), grievance_summary, law_cited.`,
+      `Input: Brand=${input.brandName}, Stage=${input.escalationStage}, Amount=${amountStr}, Order=${orderPlaceholder}, Issue=${input.facts.issue ?? input.facts.raw_text}`,
+    ].join('\n');
+
+    try {
+      const response = await this.client.chat.completions({
+        model: 'sarvam-105b' as never,
+        max_tokens: 4096,
+        messages: [{ role: 'user', content: prompt }],
+      });
+
+      const content = response.choices?.[0]?.message?.content ?? '';
+      const withoutThink = content.replace(/<think>[\s\S]*?<\/think>/gi, '');
+      const cleaned = withoutThink.replace(/```json|```/g, '').trim();
+      const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+      const parsed = LegalDraftSchema.parse(JSON.parse(jsonMatch ? jsonMatch[0] : cleaned));
+      return {
+        ...parsed,
+        draft_body: parsed.draft_body.slice(0, 1000),
+      };
+    } catch (err) {
+      if ((err as { statusCode?: number; status?: number })?.statusCode === 402 ||
+          (err as { status?: number })?.status === 402) {
+        this.handleSarvamError(err);
+      }
+      this.logger.warn(
+        `Sarvam 105B draft fallback triggered: ${(err as Error).message}`,
+      );
+      return {
+        draft_subject: `Formal Grievance: ${input.brandName} — ${input.lawCode} (${orderPlaceholder})`,
+        draft_body: `Dear Grievance / Nodal Officer,\n\nRegarding Order/Ref ${orderPlaceholder} (${amountStr}) with ${input.brandName}:\n\n${input.facts.issue ?? input.facts.raw_text}\n\nUnder ${input.clauseTitle}, ${input.verifiedClauseText}\n\nPlease resolve within 48 hours or I will escalate to NCH.\n\nRegards,\n[YOUR NAME]`.slice(0, 1000),
+        nch_packet_json: {
+          company: input.brandName,
+          sector: input.lawCode,
+          amount_inr: input.facts.amount_inr,
+          order_id: input.facts.order_id,
+          grievance_summary: input.facts.issue ?? input.facts.raw_text,
+          law_cited: input.clauseTitle,
+        },
+        spoken_summary: getLocalizedFallbackSummary(
+          input.brandName,
+          input.lawCode,
+          input.facts.detected_language,
+        ),
+      };
+    }
+  }
+
+  async synthesizeVoiceSummary(text: string, languageCode: string): Promise<string | null> {
+    const langConfig = getLanguageConfig(languageCode);
+    try {
+      const response = await this.client.textToSpeech.convert({
+        text: text.slice(0, 300),
+        language_code: langConfig.bulbulCode,
+        speaker: langConfig.speaker,
+        model: 'bulbul:v4-flash',
+        enable_preprocessing: true,
+      } as never);
+      return response.audios?.[0] ?? null;
+    } catch (err) {
+      this.logger.warn(`Bulbul TTS skipped: ${(err as Error).message}`);
+      return null;
+    }
+  }
+
+  async lookupUnlistedBrandEmail(
+    brandName: string,
+    lawCode: LawCode,
+  ): Promise<UnlistedBrandResult | null> {
+    const prompt = [
+      `Find the official Indian customer grievance / nodal officer email for "${brandName}" (sector: ${lawCode}).`,
+      `Return ONLY valid JSON: { "official_domain": "example.com", "grievance_email": "grievance@example.com", "nodal_email": "nodal@example.com" | null }.`,
+      `Never use gmail.com, yahoo.com, or outlook.com.`,
+    ].join('\n');
+
+    try {
+      const response = await this.client.chat.completions({
+        model: 'sarvam-105b' as never,
+        max_tokens: 4096,
+        messages: [{ role: 'user', content: prompt }],
+      });
+      const content = response.choices?.[0]?.message?.content ?? '';
+      const cleaned = content.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```json|```/g, '').trim();
+      const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+      const parsed = z
+        .object({
+          official_domain: z.string().min(3),
+          grievance_email: z.string().email(),
+          nodal_email: z.string().email().nullable().default(null),
+        })
+        .parse(JSON.parse(jsonMatch ? jsonMatch[0] : cleaned));
+
+      const blocked = ['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com'];
+      if (blocked.some((d) => parsed.grievance_email.toLowerCase().endsWith(d))) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
   }
 
   private handleSarvamError(err: unknown): never {

@@ -4,6 +4,7 @@ import React, { Suspense, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { CaseFlowTimeline } from "@/components/case/case-flow-timeline";
+import { CaseActionBar } from "@/components/case/case-action-bar";
 import { HaqdeskHeader } from "@/components/layout/haqdesk-header";
 import { SectorsFooter } from "@/components/layout/sectors-footer";
 import type { CaseAnalysisResult } from "@/types/case";
@@ -41,7 +42,12 @@ function CaseFlowContent() {
   }
 
   if (caseData) {
-    return <CaseFlowTimeline data={caseData} />;
+    return (
+      <>
+        <CaseFlowTimeline data={caseData} />
+        <CaseActionBar data={caseData} />
+      </>
+    );
   }
 
   return (

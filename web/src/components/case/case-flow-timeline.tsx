@@ -180,10 +180,22 @@ export function CaseFlowTimeline({ data }: CaseFlowTimelineProps) {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              We couldn&apos;t find this brand&apos;s official email in our
-              starter directory yet.
-            </p>
+            <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
+              <p className="text-xs font-semibold text-amber-300">
+                Direct brand email not in directory — File via National Consumer Helpline
+              </p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Use your copy-ready NCH Packet below to file directly on the Government of India portal or call <strong>1915</strong>.
+              </p>
+              <a
+                href="https://consumerhelpline.gov.in"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-block rounded-lg bg-amber-500/20 border border-amber-400/40 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/30 transition"
+              >
+                Open consumerhelpline.gov.in →
+              </a>
+            </div>
           )}
         </aside>
       </div>

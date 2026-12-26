@@ -118,11 +118,20 @@ export class CasesService {
       if (!facts.primary_brand) missingFields.push('primary_brand');
       if (!facts.issue) missingFields.push('issue');
 
+      const sectorBrands = await this.prisma.brandNodalOfficer.findMany({
+        where: { sectorCode: decision.law_code },
+        select: { brandName: true },
+        take: 8,
+      });
+
       return {
         gate: 'YELLOW',
         law_code: decision.law_code,
         missing_fields: missingFields,
-        suggested_brands: ['IndiGo', 'Air India', 'Amazon', 'Flipkart', 'LG', 'Airtel'],
+        suggested_brands:
+          sectorBrands.length > 0
+            ? sectorBrands.map((b) => b.brandName)
+            : ['IndiGo', 'Air India', 'Amazon', 'Flipkart', 'LG', 'Airtel'],
         message: 'Quick Fix: Please tap the brand you are complaining about.',
         extracted: facts,
       };
@@ -158,6 +167,44 @@ export class CasesService {
       matchedBrand = fuzzyMatches[0] ?? null;
     }
 
+    const brandDisplay = matchedBrand?.brandName ?? facts.primary_brand;
+
+    if (!matchedBrand) {
+      const lookedUp = await this.aiProvider.lookupUnlistedBrandEmail(
+        brandDisplay,
+        decision.law_code,
+      );
+      if (lookedUp) {
+        matchedBrand = await this.prisma.brandNodalOfficer
+          .create({
+            data: {
+              brandName: brandDisplay,
+              aliases: [brandDisplay.toLowerCase()],
+              sectorCode: decision.law_code,
+              officialDomain: lookedUp.official_domain,
+              grievanceEmail: lookedUp.grievance_email,
+              nodalEmail: lookedUp.nodal_email,
+              isVerifiedDb: false,
+            },
+          })
+          .catch(() => null);
+      }
+    }
+
+    const draft = await this.aiProvider.generateLegalDraft({
+      facts,
+      lawCode: decision.law_code,
+      clauseTitle: playbook?.clauseTitle ?? decision.law_code,
+      verifiedClauseText: playbook?.verifiedClauseText ?? 'Applicable Indian consumer protection rules.',
+      brandName: brandDisplay,
+      escalationStage: decision.escalation_stage,
+    });
+
+    const audioBase64 = await this.aiProvider.synthesizeVoiceSummary(
+      draft.spoken_summary,
+      facts.detected_language,
+    );
+
     const publicSlug = `hq-${randomUUID().slice(0, 6)}`;
     const guestSessionId = input.guestSessionId || randomUUID();
 
@@ -167,11 +214,14 @@ export class CasesService {
         guestSessionId,
         audioSha256,
         detectedLanguage: facts.detected_language,
-        primaryBrand: matchedBrand?.brandName ?? facts.primary_brand,
+        primaryBrand: brandDisplay,
         bookingPlatform: facts.booking_platform,
         lawCode: decision.law_code,
         escalationStage: decision.escalation_stage,
         extractedJson: facts as unknown as object,
+        draftSubject: draft.draft_subject,
+        draftBody: draft.draft_body,
+        nchPacketJson: draft.nch_packet_json as unknown as object,
         status: 'DRAFTED',
       },
     });
@@ -185,6 +235,11 @@ export class CasesService {
       escalation_stage: decision.escalation_stage,
       extracted: facts,
       legal_playbook: playbook,
+      draft_subject: draft.draft_subject,
+      draft_body: draft.draft_body,
+      nch_packet_json: draft.nch_packet_json,
+      spoken_summary: draft.spoken_summary,
+      audio_base64: audioBase64,
       nodal_officer: matchedBrand
         ? {
             brand_name: matchedBrand.brandName,

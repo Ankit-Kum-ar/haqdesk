@@ -39,4 +39,16 @@ export interface CaseAnalysisResult {
   extracted?: ExtractedFacts;
   legal_playbook?: LegalPlaybook | null;
   nodal_officer?: NodalOfficer | null;
+  draft_subject?: string;
+  draft_body?: string;
+  nch_packet_json?: {
+    company: string;
+    sector: string;
+    amount_inr: number | null;
+    order_id: string | null;
+    grievance_summary: string;
+    law_cited: string;
+  };
+  spoken_summary?: string;
+  audio_base64?: string | null;
 }

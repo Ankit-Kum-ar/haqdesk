@@ -29,10 +29,42 @@ export interface PrismDecision {
   escalation_stage: EscalationStage;
 }
 
+export interface LegalDraftInput {
+  facts: ExtractedFacts;
+  lawCode: LawCode;
+  clauseTitle: string;
+  verifiedClauseText: string;
+  brandName: string;
+  escalationStage: EscalationStage;
+}
+
+export interface LegalDraftResult {
+  draft_subject: string;
+  draft_body: string;
+  nch_packet_json: {
+    company: string;
+    sector: string;
+    amount_inr: number | null;
+    order_id: string | null;
+    grievance_summary: string;
+    law_cited: string;
+  };
+  spoken_summary: string;
+}
+
+export interface UnlistedBrandResult {
+  official_domain: string;
+  grievance_email: string;
+  nodal_email: string | null;
+}
+
 export interface IAiProvider {
-  extractFactsFromAudio(fileBuffer: Buffer, mimeType: string): Promise<ExtractedFacts>;
-  extractFactsFromText(text: string): Promise<ExtractedFacts>;
+  extractFactsFromAudio(fileBuffer: Buffer, mimeType: string, languageHint?: string): Promise<ExtractedFacts>;
+  extractFactsFromText(text: string, languageHint?: string): Promise<ExtractedFacts>;
   classifyLawAndGate(facts: ExtractedFacts): Promise<PrismDecision>;
+  generateLegalDraft(input: LegalDraftInput): Promise<LegalDraftResult>;
+  synthesizeVoiceSummary(text: string, languageCode: string): Promise<string | null>;
+  lookupUnlistedBrandEmail(brandName: string, lawCode: LawCode): Promise<UnlistedBrandResult | null>;
 }
 
 export const AI_PROVIDER_TOKEN = 'AI_PROVIDER_TOKEN';
