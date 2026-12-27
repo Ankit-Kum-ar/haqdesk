@@ -8,7 +8,7 @@ import { HaqdeskHeader } from "@/components/layout/haqdesk-header";
 import { SectorsFooter } from "@/components/layout/sectors-footer";
 import { LawsGrid } from "@/components/sections/laws-grid";
 import { PipelineBento } from "@/components/sections/pipeline-bento";
-import { analyzeComplaintAudio, analyzeComplaintText } from "@/lib/api";
+import { analyzeComplaintAudio, analyzeComplaintText, type DocumentFacts } from "@/lib/api";
 import type { CaseAnalysisResult } from "@/types/case";
 
 const METRICS = [
@@ -24,12 +24,16 @@ export default function HomePage() {
   const [result, setResult] = useState<CaseAnalysisResult | null>(null);
   const [lastText, setLastText] = useState<string>("");
 
-  async function handleAnalyzeText(text: string, brandOverride?: string) {
+  async function handleAnalyzeText(
+    text: string,
+    brandOverride?: string,
+    docFacts?: DocumentFacts | null
+  ) {
     setIsLoading(true);
     setError(null);
     setLastText(text);
     try {
-      const data = await analyzeComplaintText(text, brandOverride);
+      const data = await analyzeComplaintText(text, brandOverride, undefined, docFacts);
       if (data.gate === "GREEN" && data.public_slug) {
         sessionStorage.setItem(
           `haqdesk_case_${data.public_slug}`,
@@ -48,11 +52,15 @@ export default function HomePage() {
     }
   }
 
-  async function handleAnalyzeAudio(blob: Blob, mimeType: string) {
+  async function handleAnalyzeAudio(
+    blob: Blob,
+    mimeType: string,
+    docFacts?: DocumentFacts | null
+  ) {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await analyzeComplaintAudio(blob, mimeType);
+      const data = await analyzeComplaintAudio(blob, mimeType, undefined, docFacts);
       if (data.gate === "GREEN" && data.public_slug) {
         sessionStorage.setItem(
           `haqdesk_case_${data.public_slug}`,
@@ -140,8 +148,8 @@ export default function HomePage() {
                 <div className="lg:col-span-6">
                   <VoiceRantInput
                     isLoading={isLoading}
-                    onSubmitText={(text) => handleAnalyzeText(text)}
-                    onSubmitAudio={handleAnalyzeAudio}
+                    onSubmitText={(text, docFacts) => handleAnalyzeText(text, undefined, docFacts)}
+                    onSubmitAudio={(blob, mime, docFacts) => handleAnalyzeAudio(blob, mime, docFacts)}
                     onError={setError}
                   />
                 </div>

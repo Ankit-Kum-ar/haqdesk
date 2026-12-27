@@ -34,7 +34,26 @@ export class CasesController {
       mimeType: audio?.mimetype,
       text: parsed.data.text,
       brandOverride: parsed.data.brand_override,
+      orderIdOverride: parsed.data.order_id,
+      amountInrOverride: parsed.data.amount_inr,
       guestSessionId: parsed.data.guest_session_id,
     });
+  }
+
+  @Post('extract-document')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  async extractDocument(@UploadedFile() file?: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('Please upload a PDF or image invoice/ticket.');
+    }
+    const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+    if (!allowed.includes(file.mimetype)) {
+      throw new BadRequestException('Only PDF, PNG, JPEG, or WEBP files are supported.');
+    }
+    return this.casesService.extractDocument(file.buffer, file.mimetype, file.originalname);
   }
 }

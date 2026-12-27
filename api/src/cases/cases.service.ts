@@ -15,6 +15,8 @@ export interface AnalyzeCaseInput {
   mimeType?: string;
   text?: string;
   brandOverride?: string;
+  orderIdOverride?: string;
+  amountInrOverride?: number;
   guestSessionId?: string;
 }
 
@@ -95,6 +97,12 @@ export class CasesService {
 
     if (input.brandOverride?.trim()) {
       facts.primary_brand = input.brandOverride.trim();
+    }
+    if (input.orderIdOverride?.trim()) {
+      facts.order_id = input.orderIdOverride.trim();
+    }
+    if (input.amountInrOverride !== undefined) {
+      facts.amount_inr = input.amountInrOverride;
     }
 
     const decision: PrismDecision = await this.aiProvider.classifyLawAndGate(facts);
@@ -251,5 +259,9 @@ export class CasesService {
           }
         : null,
     };
+  }
+
+  async extractDocument(fileBuffer: Buffer, mimeType: string, filename: string) {
+    return this.aiProvider.extractDocumentFacts(fileBuffer, mimeType, filename);
   }
 }

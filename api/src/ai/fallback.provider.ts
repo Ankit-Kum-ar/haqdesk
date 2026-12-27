@@ -61,4 +61,16 @@ export class FallbackProvider implements IAiProvider {
   async lookupUnlistedBrandEmail(_brandName: string, _lawCode: string): Promise<UnlistedBrandResult | null> {
     return null;
   }
+
+  async translateSummary(text: string, _targetLang: string): Promise<string> {
+    return text;
+  }
+
+  async extractDocumentFacts(
+    _fileBuffer: Buffer,
+    _mimeType: string,
+    _filename: string,
+  ): Promise<Partial<ExtractedFacts>> {
+    return {};
+  }
 }

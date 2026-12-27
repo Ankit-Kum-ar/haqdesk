@@ -1,15 +1,29 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Mic, Square, Keyboard, Sparkles, Loader2 } from "lucide-react";
+import { Mic, Square, Keyboard, Sparkles, Loader2, Paperclip, Globe } from "lucide-react";
 import { SAMPLE_COMPLAINTS } from "@/data/samples";
+import { extractDocumentFacts, type DocumentFacts } from "@/lib/api";
 import { playClickSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
+const LANGUAGES = [
+  { code: "hi-IN", label: "Hindi / Hinglish" },
+  { code: "ta-IN", label: "Tamil" },
+  { code: "te-IN", label: "Telugu" },
+  { code: "kn-IN", label: "Kannada" },
+  { code: "ml-IN", label: "Malayalam" },
+  { code: "bn-IN", label: "Bengali" },
+  { code: "mr-IN", label: "Marathi" },
+  { code: "gu-IN", label: "Gujarati" },
+  { code: "or-IN", label: "Odia" },
+  { code: "pa-IN", label: "Punjabi" },
+];
+
 interface VoiceRantInputProps {
   isLoading: boolean;
-  onSubmitText: (text: string) => void;
-  onSubmitAudio: (blob: Blob, mimeType: string) => void;
+  onSubmitText: (text: string, docFacts?: DocumentFacts | null) => void;
+  onSubmitAudio: (blob: Blob, mimeType: string, docFacts?: DocumentFacts | null) => void;
   onError: (msg: string | null) => void;
 }
 
@@ -21,10 +35,44 @@ export function VoiceRantInput({
 }: VoiceRantInputProps) {
   const [mode, setMode] = useState<"voice" | "text">("voice");
   const [textInput, setTextInput] = useState("");
+  const [language, setLanguage] = useState("hi-IN");
+  const [docStatus, setDocStatus] = useState<string | null>(null);
+  const [docFacts, setDocFacts] = useState<DocumentFacts | null>(null);
   const [isRecording, setIsRecording] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+  const autoStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const allowed = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
+    if (!allowed.includes(file.type)) {
+      onError("Only PDF, PNG, JPEG, or WEBP invoices/tickets are supported.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      onError("File size must be under 5MB.");
+      return;
+    }
+    onError(null);
+    setDocStatus(`Extracting ${file.name}...`);
+    try {
+      const extracted = await extractDocumentFacts(file);
+      setDocFacts(extracted);
+      const parts = [
+        extracted.primary_brand ? `Brand: ${extracted.primary_brand}` : "",
+        extracted.order_id ? `Order/PNR: ${extracted.order_id}` : "",
+        extracted.amount_inr ? `Amount: INR ${extracted.amount_inr}` : "",
+      ].filter(Boolean);
+      setDocStatus(parts.length > 0 ? `Attached: ${parts.join(" • ")}` : `Attached: ${file.name}`);
+    } catch {
+      setDocStatus(`Attached: ${file.name}`);
+    }
+  }
 
   async function startRecording() {
     playClickSound();
@@ -49,12 +97,18 @@ export function VoiceRantInput({
         stream.getTracks().forEach((t) => t.stop());
         const finalMime = recorder.mimeType || "audio/webm";
         const blob = new Blob(chunksRef.current, { type: finalMime });
-        onSubmitAudio(blob, finalMime);
+        onSubmitAudio(blob, finalMime, docFacts);
       };
 
       mediaRecorderRef.current = recorder;
       recorder.start();
       setIsRecording(true);
+      autoStopTimerRef.current = setTimeout(() => {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+          mediaRecorderRef.current.stop();
+          setIsRecording(false);
+        }
+      }, 30000);
     } catch {
       onError(
         'Microphone permission denied. Switch to "Type Instead" or try a sample below.'
@@ -64,6 +118,10 @@ export function VoiceRantInput({
 
   function stopRecording() {
     playClickSound();
+    if (autoStopTimerRef.current) {
+      clearTimeout(autoStopTimerRef.current);
+      autoStopTimerRef.current = null;
+    }
     if (
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
@@ -81,18 +139,59 @@ export function VoiceRantInput({
             ? "30s Voice Rant • Sarvam Dictate"
             : "Type Complaint • Direct Mode"}
         </span>
-        <button
-          type="button"
-          onClick={() => {
-            playClickSound();
-            setMode(mode === "voice" ? "text" : "voice");
-          }}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-secondary/60 px-2.5 py-1 font-mono text-[11px] font-medium text-foreground transition hover:bg-accent"
-        >
-          <Keyboard className="h-3 w-3" />
-          {mode === "voice" ? "Type Instead" : "Use Mic Instead"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary/60 px-2 py-1">
+            <Globe className="h-3 w-3 text-muted-foreground" />
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              aria-label="Select Indian language"
+              className="bg-transparent font-mono text-[11px] font-medium text-foreground focus:outline-none cursor-pointer"
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code} className="bg-card text-foreground">
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,image/png,image/jpeg,image/webp"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-secondary/60 px-2.5 py-1 font-mono text-[11px] font-medium text-foreground transition hover:bg-accent disabled:opacity-50"
+          >
+            <Paperclip className="h-3 w-3" />
+            Attach Invoice
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClickSound();
+              setMode(mode === "voice" ? "text" : "voice");
+            }}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-secondary/60 px-2.5 py-1 font-mono text-[11px] font-medium text-foreground transition hover:bg-accent"
+          >
+            <Keyboard className="h-3 w-3" />
+            {mode === "voice" ? "Type Instead" : "Use Mic Instead"}
+          </button>
+        </div>
       </div>
+
+      {docStatus && (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-mono text-[11px] text-emerald-400">
+          {docStatus}
+        </div>
+      )}
 
       {mode === "voice" ? (
         <div className="flex flex-col items-center justify-center py-6 space-y-4">
@@ -139,7 +238,7 @@ export function VoiceRantInput({
             disabled={isLoading || !textInput.trim()}
             onClick={() => {
               playClickSound();
-              onSubmitText(textInput);
+              onSubmitText(textInput, docFacts);
             }}
             className="w-full cursor-pointer rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 active:scale-[0.99] disabled:opacity-50"
           >

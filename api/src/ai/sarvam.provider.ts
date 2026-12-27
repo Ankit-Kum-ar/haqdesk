@@ -84,8 +84,28 @@ export class SarvamProvider implements IAiProvider {
       this.handleSarvamError(err);
     }
 
-    if (response.degraded) {
-      this.logger.warn(`Sarvam Dictate degraded: ${response.degraded}`);
+    if (response.degraded || !response.text?.trim()) {
+      this.logger.warn(`Sarvam Dictate degraded (${response.degraded}); falling back to Saaras v4.`);
+      try {
+        const sttRes = await this.client.speechToText.transcribe({
+          file,
+          model: 'saaras:v4' as never,
+          mode: 'translate' as never,
+        });
+        if (sttRes?.transcript) {
+          return {
+            raw_text: sttRes.transcript,
+            primary_brand: null,
+            booking_platform: null,
+            amount_inr: null,
+            issue: sttRes.transcript.trim(),
+            order_id: null,
+            detected_language: (sttRes as { language_code?: string }).language_code ?? 'hi-IN',
+          };
+        }
+      } catch (sttErr) {
+        this.logger.warn(`Saaras v4 fallback failed: ${(sttErr as Error).message}`);
+      }
     }
 
     const rawText = response.text || response.transcript || '';
@@ -317,6 +337,58 @@ export class SarvamProvider implements IAiProvider {
     } catch {
       return null;
     }
+  }
+
+  async translateSummary(text: string, targetLang: string): Promise<string> {
+    const langConfig = getLanguageConfig(targetLang);
+    if (langConfig.code === 'en-IN') return text;
+    try {
+      const res = await this.client.text.translate({
+        input: text.slice(0, 500),
+        source_language_code: 'en-IN' as never,
+        target_language_code: langConfig.code as never,
+        model: 'mayura:v1' as never,
+      });
+      return res.translated_text || text;
+    } catch (err) {
+      this.logger.warn(`Sarvam Translate skipped: ${(err as Error).message}`);
+      return text;
+    }
+  }
+
+  async extractDocumentFacts(
+    fileBuffer: Buffer,
+    mimeType: string,
+    filename: string,
+  ): Promise<Partial<ExtractedFacts>> {
+    try {
+      const docAi = (this.client as unknown as { documentIntelligence?: Record<string, unknown> })
+        .documentIntelligence;
+      if (docAi && typeof (docAi as { createJob?: unknown }).createJob === 'function') {
+        const file = new File([new Uint8Array(fileBuffer)], filename, { type: mimeType });
+        const job = await (
+          docAi as { createJob: (args: Record<string, unknown>) => Promise<{ job_id?: string }> }
+        ).createJob({
+          file,
+          language: 'en-IN',
+        });
+        if (job?.job_id) {
+          this.logger.log(`Document AI job created: ${job.job_id}`);
+        }
+      }
+    } catch (err) {
+      this.logger.warn(`Document AI job skipped: ${(err as Error).message}`);
+    }
+
+    // Fast in-memory text extraction for PDFs / text-bearing documents
+    const rawStr = fileBuffer.toString('latin1');
+    const printable = rawStr.replace(/[^\x20-\x7E\n]/g, ' ').replace(/\s+/g, ' ');
+    const facts = await this.extractFactsFromText(printable);
+    return {
+      primary_brand: facts.primary_brand,
+      order_id: facts.order_id,
+      amount_inr: facts.amount_inr,
+    };
   }
 
   private handleSarvamError(err: unknown): never {

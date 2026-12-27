@@ -65,6 +65,12 @@ export interface IAiProvider {
   generateLegalDraft(input: LegalDraftInput): Promise<LegalDraftResult>;
   synthesizeVoiceSummary(text: string, languageCode: string): Promise<string | null>;
   lookupUnlistedBrandEmail(brandName: string, lawCode: LawCode): Promise<UnlistedBrandResult | null>;
+  translateSummary(text: string, targetLang: string): Promise<string>;
+  extractDocumentFacts(
+    fileBuffer: Buffer,
+    mimeType: string,
+    filename: string,
+  ): Promise<Partial<ExtractedFacts>>;
 }
 
 export const AI_PROVIDER_TOKEN = 'AI_PROVIDER_TOKEN';
