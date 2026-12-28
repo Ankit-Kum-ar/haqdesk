@@ -42,7 +42,11 @@ export default function HomePage() {
         router.push(`/case/${data.public_slug}`);
         return;
       }
-      setResult(data);
+      sessionStorage.setItem(
+        "haqdesk_pending_gate",
+        JSON.stringify({ result: data, lastText: text })
+      );
+      router.push("/quick-fix");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to analyze complaint"

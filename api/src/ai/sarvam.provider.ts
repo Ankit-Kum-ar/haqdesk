@@ -148,6 +148,30 @@ export class SarvamProvider implements IAiProvider {
 
     const orderMatch = text.match(/\b(?:PNR|ORDER|ORD|TKT)[-\s:#]*([A-Z0-9]{5,14})\b/i);
 
+    if (!primaryBrand) {
+      try {
+        const res = await this.client.chat.completions({
+          model: 'sarvam-105b' as never,
+          max_tokens: 512,
+          messages: [
+            {
+              role: 'user',
+              content: `Extract the company/brand name from this consumer complaint, or return null if none is mentioned. Return ONLY JSON: {"primary_brand": string | null}.\nText: "${text}"`,
+            },
+          ],
+        });
+        const raw = res.choices?.[0]?.message?.content ?? '';
+        const cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```json|```/g, '').trim();
+        const match = cleaned.match(/\{[\s\S]*\}/);
+        const parsed = JSON.parse(match ? match[0] : cleaned) as { primary_brand?: string | null };
+        if (parsed.primary_brand) {
+          primaryBrand = parsed.primary_brand;
+        }
+      } catch {
+        // Ignore and let YELLOW gate ask the user
+      }
+    }
+
     return {
       raw_text: text,
       primary_brand: primaryBrand,
@@ -374,7 +398,8 @@ export class SarvamProvider implements IAiProvider {
         return null;
       }
       return parsed;
-    } catch {
+    } catch (err) {
+      this.logger.warn(`Unlisted brand lookup failed for ${brandName}: ${(err as Error).message}`);
       return null;
     }
   }

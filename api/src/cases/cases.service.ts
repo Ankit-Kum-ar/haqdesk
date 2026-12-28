@@ -177,12 +177,19 @@ export class CasesService {
 
     const brandDisplay = matchedBrand?.brandName ?? facts.primary_brand;
 
+    let fallbackLookedUp: {
+      official_domain: string;
+      grievance_email: string;
+      nodal_email: string | null;
+    } | null = null;
+
     if (!matchedBrand) {
       const lookedUp = await this.aiProvider.lookupUnlistedBrandEmail(
         brandDisplay,
         decision.law_code,
       );
       if (lookedUp) {
+        fallbackLookedUp = lookedUp;
         matchedBrand = await this.prisma.brandNodalOfficer
           .create({
             data: {
@@ -257,7 +264,16 @@ export class CasesService {
             appellate_email: matchedBrand.appellateEmail,
             is_verified_db: matchedBrand.isVerifiedDb,
           }
-        : null,
+        : fallbackLookedUp
+          ? {
+              brand_name: brandDisplay,
+              official_domain: fallbackLookedUp.official_domain,
+              grievance_email: fallbackLookedUp.grievance_email,
+              nodal_email: fallbackLookedUp.nodal_email,
+              appellate_email: null,
+              is_verified_db: false,
+            }
+          : null,
     };
   }
 
