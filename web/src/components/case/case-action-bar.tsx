@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
-import { Copy, Check, Mail, ExternalLink, Volume2, Play, Pause } from "lucide-react";
+import { Copy, Check, Mail, ExternalLink, Volume2, Play, Pause, Clock } from "lucide-react";
+import { markCaseSent } from "@/lib/api";
 import type { CaseAnalysisResult } from "@/types/case";
 
 interface CaseActionBarProps {
@@ -23,6 +24,11 @@ export function CaseActionBar({ data }: CaseActionBarProps) {
   );
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedNch, setCopiedNch] = useState(false);
+  const [slaEmail, setSlaEmail] = useState("");
+  const [slaTriggerAt, setSlaTriggerAt] = useState<string | null>(null);
+  const [slaLoading, setSlaLoading] = useState(false);
+  const [slaError, setSlaError] = useState<string | null>(null);
+  const [countdownText, setCountdownText] = useState<string>("");
 
   const waveformRef = useRef<HTMLDivElement | null>(null);
   const wavesurferRef = useRef<WaveSurfer | null>(null);
@@ -131,6 +137,24 @@ export function CaseActionBar({ data }: CaseActionBarProps) {
     setCopiedNch(true);
     setTimeout(() => setCopiedNch(false), 2000);
   };
+
+  useEffect(() => {
+    if (!slaTriggerAt) return;
+    const update = () => {
+      const diff = Math.max(0, new Date(slaTriggerAt).getTime() - Date.now());
+      const hrs = Math.floor(diff / 3600000);
+      const mins = Math.floor((diff % 3600000) / 60000);
+      const secs = Math.floor((diff % 60000) / 1000);
+      setCountdownText(
+        `${hrs.toString().padStart(2, "0")}:${mins.toString().padStart(2, "0")}:${secs
+          .toString()
+          .padStart(2, "0")}`
+      );
+    };
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, [slaTriggerAt]);
 
   if (data.gate !== "GREEN") return null;
 
@@ -259,6 +283,64 @@ export function CaseActionBar({ data }: CaseActionBarProps) {
           {copiedNch ? "Copied NCH Packet" : "Copy NCH Packet"}
         </button>
       </div>
+
+      {data.public_slug && (
+        <div className="rounded-xl border border-border bg-background/60 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400">
+              <Clock className="h-4 w-4" />
+              <span>I&apos;ve Sent This — 48h SLA Follow-Up Timer</span>
+            </div>
+            {slaTriggerAt && (
+              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-emerald-400">
+                {countdownText} left
+              </span>
+            )}
+          </div>
+
+          {slaTriggerAt ? (
+            <p className="text-xs text-muted-foreground">
+              48-hour acknowledgement &amp; 7-day appellate reminders scheduled for{" "}
+              <span className="font-mono text-foreground">{slaEmail}</span>.
+            </p>
+          ) : (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!slaEmail.trim() || !data.public_slug) return;
+                setSlaLoading(true);
+                setSlaError(null);
+                try {
+                  const res = await markCaseSent(data.public_slug, slaEmail.trim());
+                  setSlaTriggerAt(res.trigger_at);
+                } catch (err) {
+                  setSlaError(err instanceof Error ? err.message : "Failed to start timer");
+                } finally {
+                  setSlaLoading(false);
+                }
+              }}
+              className="flex flex-col sm:flex-row gap-2.5"
+            >
+              <input
+                type="email"
+                required
+                value={slaEmail}
+                onChange={(e) => setSlaEmail(e.target.value)}
+                placeholder="Enter your email for 48h follow-up reminder..."
+                className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+              <button
+                type="submit"
+                disabled={slaLoading}
+                className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
+              >
+                {slaLoading ? "Scheduling..." : "Start 48h SLA Timer"}
+              </button>
+            </form>
+          )}
+          {slaError && <p className="text-xs text-destructive">{slaError}</p>}
+        </div>
+      )}
     </div>
   );
 }

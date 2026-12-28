@@ -5,6 +5,7 @@ import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { AiModule } from './ai/ai.module';
 import { CasesModule } from './cases/cases.module';
+import { CronModule } from './cron/cron.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { CasesModule } from './cases/cases.module';
     PrismaModule,
     AiModule,
     CasesModule,
+    CronModule,
   ],
   controllers: [AppController],
   providers: [AppService],

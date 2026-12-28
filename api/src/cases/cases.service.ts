@@ -264,4 +264,49 @@ export class CasesService {
   async extractDocument(fileBuffer: Buffer, mimeType: string, filename: string) {
     return this.aiProvider.extractDocumentFacts(fileBuffer, mimeType, filename);
   }
+
+  async markCaseSent(publicSlug: string, email: string) {
+    const existingCase = await this.prisma.case.findUnique({
+      where: { publicSlug },
+      include: { slaReminders: true },
+    });
+    if (!existingCase) {
+      throw new Error(`Case ${publicSlug} not found`);
+    }
+
+    const existingAck = existingCase.slaReminders.find((r) => r.stage === 'ACK_CHECK_48H');
+    if (existingAck) {
+      return {
+        status: 'SENT',
+        public_slug: publicSlug,
+        trigger_at: existingAck.triggerAt.toISOString(),
+        already_scheduled: true,
+      };
+    }
+
+    const now = Date.now();
+    const ack48h = new Date(now + 48 * 60 * 60 * 1000);
+    const appellate7d = new Date(now + 7 * 24 * 60 * 60 * 1000);
+
+    await this.prisma.case.update({
+      where: { id: existingCase.id },
+      data: {
+        status: 'SENT',
+        userId: email,
+        slaReminders: {
+          create: [
+            { triggerAt: ack48h, stage: 'ACK_CHECK_48H' },
+            { triggerAt: appellate7d, stage: 'APPELLATE_7D' },
+          ],
+        },
+      },
+    });
+
+    return {
+      status: 'SENT',
+      public_slug: publicSlug,
+      trigger_at: ack48h.toISOString(),
+      already_scheduled: false,
+    };
+  }
 }

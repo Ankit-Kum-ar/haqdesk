@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Param,
   Post,
   UploadedFile,
   UseInterceptors,
@@ -55,5 +56,17 @@ export class CasesController {
       throw new BadRequestException('Only PDF, PNG, JPEG, or WEBP files are supported.');
     }
     return this.casesService.extractDocument(file.buffer, file.mimetype, file.originalname);
+  }
+
+  @Post(':slug/mark-sent')
+  async markSent(
+    @Param('slug') slug: string,
+    @Body() body: { email?: string },
+  ) {
+    const email = body?.email?.trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new BadRequestException('Please provide a valid email address for 48h SLA reminders.');
+    }
+    return this.casesService.markCaseSent(slug, email);
   }
 }

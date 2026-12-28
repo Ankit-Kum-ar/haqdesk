@@ -312,6 +312,46 @@ export class SarvamProvider implements IAiProvider {
       `Never use gmail.com, yahoo.com, or outlook.com.`,
     ].join('\n');
 
+    // Tier-2: Sarvam Cowork managed-agent lookup (8s bounded timeout)
+    try {
+      const apiKey = this.configService.get<string>('SARVAM_API_KEY') ?? '';
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      const coworkRes = await fetch('https://api.sarvam.ai/v1/cowork/runs', {
+        method: 'POST',
+        headers: {
+          'api-subscription-key': apiKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prompt,
+          tools: ['web_search'],
+        }),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (coworkRes.ok) {
+        const coworkData = (await coworkRes.json()) as { output?: string };
+        if (coworkData?.output) {
+          const cleaned = coworkData.output.replace(/```json|```/g, '').trim();
+          const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+          const parsed = z
+            .object({
+              official_domain: z.string().min(3),
+              grievance_email: z.string().email(),
+              nodal_email: z.string().email().nullable().default(null),
+            })
+            .parse(JSON.parse(jsonMatch ? jsonMatch[0] : cleaned));
+          const blocked = ['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com'];
+          if (!blocked.some((d) => parsed.grievance_email.toLowerCase().endsWith(d))) {
+            return parsed;
+          }
+        }
+      }
+    } catch {
+      this.logger.warn(`Sarvam Cowork lookup fell back to 105B for ${brandName}`);
+    }
+
     try {
       const response = await this.client.chat.completions({
         model: 'sarvam-105b' as never,

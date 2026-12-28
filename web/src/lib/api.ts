@@ -83,3 +83,20 @@ export async function extractDocumentFacts(
 
   return res.json();
 }
+
+export async function markCaseSent(
+  slug: string,
+  email: string
+): Promise<{ status: string; public_slug: string; trigger_at: string; already_scheduled: boolean }> {
+  const res = await fetch(`/api/cases/${encodeURIComponent(slug)}/mark-sent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Failed to schedule 48h SLA timer (${res.status})`);
+  }
+
+  return res.json();
+}
