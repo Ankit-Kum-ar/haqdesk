@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Mic, Square, Keyboard, Sparkles, Loader2, Paperclip, Globe } from "lucide-react";
 import { SAMPLE_COMPLAINTS } from "@/data/samples";
 import { extractDocumentFacts, type DocumentFacts } from "@/lib/api";
@@ -39,6 +39,25 @@ export function VoiceRantInput({
   const [docStatus, setDocStatus] = useState<string | null>(null);
   const [docFacts, setDocFacts] = useState<DocumentFacts | null>(null);
   const [isRecording, setIsRecording] = useState(false);
+  const [loadingStep, setLoadingStep] = useState(0);
+
+  const LOADING_STEPS = [
+    "Extracting facts (Sarvam Dictate)...",
+    "Checking Indian consumer law (Prism 44ms)...",
+    "Looking up Nodal Officer (150+ Brands / Cowork)...",
+    "Drafting legal email (105B) & voice reply (Bulbul)...",
+  ];
+
+  useEffect(() => {
+    if (!isLoading) {
+      setLoadingStep(0);
+      return;
+    }
+    const id = setInterval(() => {
+      setLoadingStep((prev) => (prev < LOADING_STEPS.length - 1 ? prev + 1 : prev));
+    }, 1800);
+    return () => clearInterval(id);
+  }, [isLoading, LOADING_STEPS.length]);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
@@ -218,9 +237,9 @@ export function VoiceRantInput({
 
           <p className="font-mono text-xs text-muted-foreground text-center">
             {isLoading
-              ? "Analyzing via Sarvam Dictate + Prism..."
+              ? LOADING_STEPS[loadingStep]
               : isRecording
-                ? "Recording... tap to stop & analyze"
+                ? "Recording... tap to stop & analyze (30s max)"
                 : "Tap to speak in Hindi, Hinglish, or English"}
           </p>
         </div>
