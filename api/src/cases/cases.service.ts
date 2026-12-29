@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { BrandNodalOfficer } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -46,10 +46,17 @@ export class CasesService {
 
       if (cachedCase && cachedCase.lawCode) {
         const [playbook, matchedBrand] = await Promise.all([
-          this.prisma.legalPlaybook.findUnique({ where: { lawCode: cachedCase.lawCode } }),
+          this.prisma.legalPlaybook.findUnique({
+            where: { lawCode: cachedCase.lawCode },
+          }),
           cachedCase.primaryBrand
             ? this.prisma.brandNodalOfficer.findFirst({
-                where: { brandName: { equals: cachedCase.primaryBrand, mode: 'insensitive' } },
+                where: {
+                  brandName: {
+                    equals: cachedCase.primaryBrand,
+                    mode: 'insensitive',
+                  },
+                },
               })
             : Promise.resolve(null),
         ]);
@@ -105,10 +112,14 @@ export class CasesService {
       facts.amount_inr = input.amountInrOverride;
     }
 
-    const decision: PrismDecision = await this.aiProvider.classifyLawAndGate(facts);
+    const decision: PrismDecision =
+      await this.aiProvider.classifyLawAndGate(facts);
 
     // 1. RED GATE: Non-consumer / gibberish / out of scope
-    if (!decision.is_valid_grievance || decision.law_code === 'OUT_OF_SCOPE_NON_CONSUMER') {
+    if (
+      !decision.is_valid_grievance ||
+      decision.law_code === 'OUT_OF_SCOPE_NON_CONSUMER'
+    ) {
       return {
         gate: 'RED',
         law_code: decision.law_code,
@@ -151,14 +162,15 @@ export class CasesService {
     });
 
     const normalizedBrand = facts.primary_brand.toLowerCase();
-    let matchedBrand: BrandNodalOfficer | null = await this.prisma.brandNodalOfficer.findFirst({
-      where: {
-        OR: [
-          { brandName: { equals: facts.primary_brand, mode: 'insensitive' } },
-          { aliases: { has: normalizedBrand } },
-        ],
-      },
-    });
+    let matchedBrand: BrandNodalOfficer | null =
+      await this.prisma.brandNodalOfficer.findFirst({
+        where: {
+          OR: [
+            { brandName: { equals: facts.primary_brand, mode: 'insensitive' } },
+            { aliases: { has: normalizedBrand } },
+          ],
+        },
+      });
 
     // pg_trgm fuzzy fallback if exact/alias lookup misses
     if (!matchedBrand) {
@@ -210,7 +222,9 @@ export class CasesService {
       facts,
       lawCode: decision.law_code,
       clauseTitle: playbook?.clauseTitle ?? decision.law_code,
-      verifiedClauseText: playbook?.verifiedClauseText ?? 'Applicable Indian consumer protection rules.',
+      verifiedClauseText:
+        playbook?.verifiedClauseText ??
+        'Applicable Indian consumer protection rules.',
       brandName: brandDisplay,
       escalationStage: decision.escalation_stage,
     });
@@ -277,8 +291,57 @@ export class CasesService {
     };
   }
 
-  async extractDocument(fileBuffer: Buffer, mimeType: string, filename: string) {
+  async extractDocument(
+    fileBuffer: Buffer,
+    mimeType: string,
+    filename: string,
+  ) {
     return this.aiProvider.extractDocumentFacts(fileBuffer, mimeType, filename);
+  }
+
+  async getCaseBySlug(publicSlug: string) {
+    const existingCase = await this.prisma.case.findUnique({
+      where: { publicSlug },
+      include: { slaReminders: true },
+    });
+    if (!existingCase) {
+      throw new NotFoundException(`Case ${publicSlug} not found`);
+    }
+
+    const playbook = existingCase.lawCode
+      ? await this.prisma.legalPlaybook.findUnique({ where: { lawCode: existingCase.lawCode } })
+      : null;
+
+    const matchedBrand = existingCase.primaryBrand
+      ? await this.prisma.brandNodalOfficer.findFirst({
+          where: { brandName: { equals: existingCase.primaryBrand, mode: 'insensitive' } },
+        })
+      : null;
+
+    const ackReminder = existingCase.slaReminders.find((r) => r.stage === 'ACK_CHECK_48H');
+
+    return {
+      gate: 'GREEN',
+      public_slug: existingCase.publicSlug,
+      law_code: existingCase.lawCode,
+      escalation_stage: existingCase.escalationStage,
+      extracted: existingCase.extractedJson,
+      legal_playbook: playbook,
+      draft_subject: existingCase.draftSubject,
+      draft_body: existingCase.draftBody,
+      nch_packet_json: existingCase.nchPacketJson,
+      sla_trigger_at: ackReminder ? ackReminder.triggerAt.toISOString() : null,
+      nodal_officer: matchedBrand
+        ? {
+            brand_name: matchedBrand.brandName,
+            official_domain: matchedBrand.officialDomain,
+            grievance_email: matchedBrand.grievanceEmail,
+            nodal_email: matchedBrand.nodalEmail,
+            appellate_email: matchedBrand.appellateEmail,
+            is_verified_db: matchedBrand.isVerifiedDb,
+          }
+        : null,
+    };
   }
 
   async markCaseSent(publicSlug: string, email: string) {
@@ -290,7 +353,9 @@ export class CasesService {
       throw new Error(`Case ${publicSlug} not found`);
     }
 
-    const existingAck = existingCase.slaReminders.find((r) => r.stage === 'ACK_CHECK_48H');
+    const existingAck = existingCase.slaReminders.find(
+      (r) => r.stage === 'ACK_CHECK_48H',
+    );
     if (existingAck) {
       return {
         status: 'SENT',

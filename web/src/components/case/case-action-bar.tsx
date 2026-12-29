@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
-import { Copy, Check, Mail, ExternalLink, Volume2, Play, Pause, Clock } from "lucide-react";
+import { Copy, Check, Mail, ExternalLink, Volume2, Play, Pause, Clock, CalendarPlus } from "lucide-react";
 import { markCaseSent } from "@/lib/api";
 import type { CaseAnalysisResult } from "@/types/case";
 
@@ -25,7 +25,7 @@ export function CaseActionBar({ data }: CaseActionBarProps) {
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedNch, setCopiedNch] = useState(false);
   const [slaEmail, setSlaEmail] = useState("");
-  const [slaTriggerAt, setSlaTriggerAt] = useState<string | null>(null);
+  const [slaTriggerAt, setSlaTriggerAt] = useState<string | null>(data.sla_trigger_at ?? null);
   const [slaLoading, setSlaLoading] = useState(false);
   const [slaError, setSlaError] = useState<string | null>(null);
   const [countdownText, setCountdownText] = useState<string>("");
@@ -299,10 +299,48 @@ export function CaseActionBar({ data }: CaseActionBarProps) {
           </div>
 
           {slaTriggerAt ? (
-            <p className="text-xs text-muted-foreground">
-              48-hour acknowledgement &amp; 7-day appellate reminders scheduled for{" "}
-              <span className="font-mono text-foreground">{slaEmail}</span>.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                48-hour acknowledgement &amp; 7-day appellate reminders scheduled
+                {slaEmail ? (
+                  <>
+                    {" "}for <span className="font-mono text-foreground">{slaEmail}</span>
+                  </>
+                ) : null}
+                .
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const start = new Date(slaTriggerAt);
+                  const end = new Date(start.getTime() + 30 * 60000);
+                  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+                  const brand = data.extracted?.primary_brand ?? "Consumer";
+                  const ics = [
+                    "BEGIN:VCALENDAR",
+                    "VERSION:2.0",
+                    "BEGIN:VEVENT",
+                    `DTSTART:${fmt(start)}`,
+                    `DTEND:${fmt(end)}`,
+                    `SUMMARY:HaqDesk 48h SLA Follow-Up: ${brand}`,
+                    `DESCRIPTION:Check if ${brand} replied. If not, escalate to Appellate Authority or NCH (1915).`,
+                    "END:VEVENT",
+                    "END:VCALENDAR",
+                  ].join("\r\n");
+                  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `haqdesk-48h-reminder-${data.public_slug}.ics`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted cursor-pointer"
+              >
+                <CalendarPlus className="h-3.5 w-3.5 text-amber-400" />
+                Add 48h Reminder to Calendar (.ics)
+              </button>
+            </div>
           ) : (
             <form
               onSubmit={async (e) => {

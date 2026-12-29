@@ -1,0 +1,15 @@
+name: HaqDesk 48h SLA Cron
+
+on:
+  schedule:
+    - cron: '0 * * * *' # Every hour
+  workflow_dispatch:
+
+jobs:
+  check-sla:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger SLA Reminder Check
+        run: |
+          curl -fsS -X POST "${{ secrets.API_URL }}/api/cron/check-sla" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}"

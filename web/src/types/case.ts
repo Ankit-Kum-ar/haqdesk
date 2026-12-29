@@ -51,4 +51,5 @@ export interface CaseAnalysisResult {
   };
   spoken_summary?: string;
   audio_base64?: string | null;
+  sla_trigger_at?: string | null;
 }

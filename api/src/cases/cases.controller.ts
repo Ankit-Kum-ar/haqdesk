@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   Param,
   Post,
   UploadedFile,
@@ -49,13 +50,31 @@ export class CasesController {
   )
   async extractDocument(@UploadedFile() file?: Express.Multer.File) {
     if (!file) {
-      throw new BadRequestException('Please upload a PDF or image invoice/ticket.');
+      throw new BadRequestException(
+        'Please upload a PDF or image invoice/ticket.',
+      );
     }
-    const allowed = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+    const allowed = [
+      'application/pdf',
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+    ];
     if (!allowed.includes(file.mimetype)) {
-      throw new BadRequestException('Only PDF, PNG, JPEG, or WEBP files are supported.');
+      throw new BadRequestException(
+        'Only PDF, PNG, JPEG, or WEBP files are supported.',
+      );
     }
-    return this.casesService.extractDocument(file.buffer, file.mimetype, file.originalname);
+    return this.casesService.extractDocument(
+      file.buffer,
+      file.mimetype,
+      file.originalname,
+    );
+  }
+
+  @Get(':slug')
+  async getBySlug(@Param('slug') slug: string) {
+    return this.casesService.getCaseBySlug(slug);
   }
 
   @Post(':slug/mark-sent')
@@ -65,7 +84,9 @@ export class CasesController {
   ) {
     const email = body?.email?.trim();
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw new BadRequestException('Please provide a valid email address for 48h SLA reminders.');
+      throw new BadRequestException(
+        'Please provide a valid email address for 48h SLA reminders.',
+      );
     }
     return this.casesService.markCaseSent(slug, email);
   }
