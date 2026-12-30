@@ -309,37 +309,25 @@ export function CaseActionBar({ data }: CaseActionBarProps) {
                 ) : null}
                 .
               </p>
-              <button
-                type="button"
-                onClick={() => {
+              <a
+                href={(() => {
                   const start = new Date(slaTriggerAt);
                   const end = new Date(start.getTime() + 30 * 60000);
                   const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
                   const brand = data.extracted?.primary_brand ?? "Consumer";
-                  const ics = [
-                    "BEGIN:VCALENDAR",
-                    "VERSION:2.0",
-                    "BEGIN:VEVENT",
-                    `DTSTART:${fmt(start)}`,
-                    `DTEND:${fmt(end)}`,
-                    `SUMMARY:HaqDesk 48h SLA Follow-Up: ${brand}`,
-                    `DESCRIPTION:Check if ${brand} replied. If not, escalate to Appellate Authority or NCH (1915).`,
-                    "END:VEVENT",
-                    "END:VCALENDAR",
-                  ].join("\r\n");
-                  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = url;
-                  a.download = `haqdesk-48h-reminder-${data.public_slug}.ics`;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted cursor-pointer"
+                  const title = encodeURIComponent(`HaqDesk 48h SLA Follow-Up: ${brand}`);
+                  const details = encodeURIComponent(
+                    `Check if ${brand} replied to your escalation (${data.public_slug}). If not, escalate to Appellate Authority or National Consumer Helpline (1915).`
+                  );
+                  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${fmt(start)}/${fmt(end)}&details=${details}`;
+                })()}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
               >
                 <CalendarPlus className="h-3.5 w-3.5 text-amber-400" />
-                Add 48h Reminder to Calendar (.ics)
-              </button>
+                Add 48h Reminder to Google Calendar
+              </a>
             </div>
           ) : (
             <form

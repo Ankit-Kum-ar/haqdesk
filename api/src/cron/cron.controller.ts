@@ -33,19 +33,27 @@ export class CronController {
     for (const rem of dueReminders) {
       const toEmail = rem.case.userId;
       if (toEmail && resendKey) {
-        await fetch('https://api.resend.com/emails', {
+        const fromAddress =
+          this.configService.get<string>('RESEND_FROM') ?? 'HaqDesk <onboarding@resend.dev>';
+        const resendRes = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${resendKey}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            from: 'HaqDesk <reminders@haqdesk.in>',
+            from: fromAddress,
             to: [toEmail],
             subject: `48h SLA Check: ${rem.case.primaryBrand ?? 'Your Escalation'} (${rem.case.publicSlug})`,
             text: `48 hours have passed since you escalated your ${rem.case.primaryBrand ?? ''} complaint. If they haven't replied, escalate to the Appellate Authority or National Consumer Helpline (1915).`,
           }),
-        }).catch((err) => this.logger.warn(`Resend failed: ${(err as Error).message}`));
+        }).catch((err) => {
+          this.logger.warn(`Resend failed: ${(err as Error).message}`);
+          return null;
+        });
+        if (resendRes && !resendRes.ok) {
+          this.logger.warn(`Resend error (${resendRes.status}): ${await resendRes.text()}`);
+        }
       } else {
         this.logger.log(`[SLA Due] Case ${rem.case.publicSlug} (${rem.stage}) -> ${toEmail ?? 'no-email'}`);
       }
